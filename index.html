@@ -1,0 +1,1943 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AI QA Agent Prototype</title>
+  <style>
+    :root {
+      --bg: #f6f7fb;
+      --panel: #ffffff;
+      --text: #172033;
+      --muted: #667085;
+      --border: #e4e7ec;
+      --primary: #5b5ce2;
+      --primary-dark: #4545b8;
+      --green: #16a34a;
+      --red: #dc2626;
+      --orange: #f97316;
+      --yellow: #ca8a04;
+      --blue: #2563eb;
+      --gray: #64748b;
+      --shadow: 0 12px 30px rgba(15, 23, 42, .08);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: var(--text);
+      background: var(--bg);
+    }
+
+    .app { display: flex; min-height: 100vh; }
+
+    .sidebar {
+      width: 260px;
+      background: #101828;
+      color: #fff;
+      padding: 22px 16px;
+      position: fixed;
+      inset: 0 auto 0 0;
+      overflow-y: auto;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 26px;
+      padding: 0 8px;
+    }
+
+    .logo {
+      width: 40px;
+      height: 40px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, #7c3aed, #2563eb);
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+    }
+
+    .brand small { display: block; color: #98a2b3; margin-top: 2px; }
+
+    .nav button {
+      width: 100%;
+      border: 0;
+      background: transparent;
+      color: #d0d5dd;
+      padding: 11px 12px;
+      border-radius: 12px;
+      text-align: left;
+      cursor: pointer;
+      margin-bottom: 5px;
+      font-size: 14px;
+    }
+
+    .nav button:hover, .nav button.active { background: #1d2939; color: #fff; }
+
+    .main {
+      margin-left: 260px;
+      width: calc(100% - 260px);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .topbar {
+      height: 76px;
+      background: rgba(255,255,255,.92);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 28px;
+      position: sticky;
+      top: 0;
+      z-index: 4;
+    }
+
+    .topbar h1 { margin: 0; font-size: 22px; }
+    .topbar .filters { display: flex; gap: 10px; align-items: center; }
+
+    select, input, textarea {
+      border: 1px solid var(--border);
+      background: #fff;
+      border-radius: 10px;
+      padding: 10px 12px;
+      color: var(--text);
+      font: inherit;
+    }
+
+    textarea { width: 100%; min-height: 90px; resize: vertical; }
+
+    .btn {
+      border: 0;
+      border-radius: 10px;
+      padding: 10px 14px;
+      background: var(--primary);
+      color: #fff;
+      cursor: pointer;
+      font-weight: 700;
+      box-shadow: 0 8px 18px rgba(91,92,226,.22);
+    }
+
+    .btn:hover { background: var(--primary-dark); }
+    .btn.secondary { background: #eef2ff; color: var(--primary); box-shadow: none; }
+    .btn.danger { background: #fee2e2; color: var(--red); box-shadow: none; }
+    .btn.success { background: #dcfce7; color: var(--green); box-shadow: none; }
+    .btn.warning { background: #fef3c7; color: #92400e; box-shadow: none; }
+    .btn.small { padding: 7px 10px; font-size: 12px; }
+
+    .content {
+      padding: 28px;
+      display: grid;
+      grid-template-columns: 1fr 320px;
+      gap: 22px;
+      align-items: start;
+    }
+
+    .page { display: none; }
+    .page.active { display: block; }
+
+    .grid { display: grid; gap: 16px; }
+    .grid.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .grid.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .grid.cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 18px;
+      box-shadow: var(--shadow);
+    }
+
+    .card h2, .card h3 { margin: 0 0 14px; }
+    .card p { color: var(--muted); margin: 6px 0; line-height: 1.5; }
+
+    .kpi { display: flex; justify-content: space-between; align-items: flex-start; }
+    .kpi strong { font-size: 28px; display: block; margin-top: 8px; }
+    .kpi span { color: var(--muted); font-size: 13px; }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border-radius: 999px;
+      padding: 5px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .status-Passed, .status-Approved, .status-Resolved { background: #dcfce7; color: #166534; }
+    .status-Failed, .status-Open { background: #fee2e2; color: #991b1b; }
+    .status-Running { background: #dbeafe; color: #1e40af; }
+    .status-Blocked { background: #ffedd5; color: #9a3412; }
+    .status-Need, .status-Need-Clarification, .status-Answered { background: #fef3c7; color: #92400e; }
+    .status-Draft, .status-Generated { background: #f1f5f9; color: #475569; }
+
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 12px 10px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; font-size: 14px; }
+    th { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+    tr:hover td { background: #fafafa; }
+
+    .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+    .tab {
+      border: 1px solid var(--border);
+      background: #fff;
+      border-radius: 999px;
+      padding: 8px 12px;
+      cursor: pointer;
+      color: var(--muted);
+    }
+    .tab.active { background: #eef2ff; color: var(--primary); border-color: #c7d2fe; font-weight: 800; }
+
+    .timeline { display: grid; gap: 10px; }
+    .step {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border: 1px solid var(--border);
+      padding: 12px;
+      border-radius: 12px;
+      background: #fff;
+    }
+
+    .progress {
+      height: 10px;
+      background: #eef2f7;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .progress > div { height: 100%; background: linear-gradient(90deg, #5b5ce2, #16a34a); }
+
+    .right-panel {
+      position: sticky;
+      top: 98px;
+      display: grid;
+      gap: 16px;
+    }
+
+    .assistant-box {
+      background: #111827;
+      color: #fff;
+      border-radius: 18px;
+      padding: 18px;
+      box-shadow: var(--shadow);
+    }
+    .assistant-box p { color: #d1d5db; margin: 8px 0; }
+    .assistant-box .badge { background: rgba(255,255,255,.12); color: #fff; }
+
+    .list { display: grid; gap: 10px; }
+    .list-item {
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px;
+      background: #fff;
+    }
+
+    pre {
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 14px;
+      border-radius: 14px;
+      overflow: auto;
+      font-size: 13px;
+    }
+
+    .toast {
+      position: fixed;
+      right: 24px;
+      bottom: 24px;
+      background: #101828;
+      color: #fff;
+      padding: 13px 16px;
+      border-radius: 14px;
+      box-shadow: var(--shadow);
+      opacity: 0;
+      transform: translateY(10px);
+      pointer-events: none;
+      transition: .2s ease;
+      z-index: 20;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      max-width: none;
+      height: 100%;
+      max-height: none;
+      border: 0;
+      outline: 0;
+      padding: 24px;
+      background: rgba(15, 23, 42, .46);
+      align-items: center;
+      justify-content: center;
+      z-index: 30;
+    }
+
+    .modal-backdrop:not([open]) { display: none; }
+    .modal-backdrop[open] { display: flex; }
+    .modal {
+      width: min(680px, 100%);
+      background: #fff;
+      border-radius: 20px;
+      box-shadow: 0 28px 70px rgba(15, 23, 42, .28);
+      padding: 22px;
+    }
+    .modal-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; margin-bottom: 14px; }
+    .modal-head h2 { margin: 0; }
+    .modal-close { border: 0; background: #f1f5f9; color: #334155; border-radius: 10px; padding: 8px 10px; cursor: pointer; font-weight: 800; }
+
+    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+    .muted { color: var(--muted); }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    .source-hero { background: linear-gradient(135deg, #eef2ff, #f8fafc); border: 1px solid #dbe4ff; }
+    .source-form { display: grid; grid-template-columns: 1fr 1fr auto; gap: 12px; align-items: end; }
+    .field label { display: block; color: var(--muted); font-size: 12px; font-weight: 800; margin-bottom: 6px; text-transform: uppercase; letter-spacing: .04em; }
+    .field input, .field select { width: 100%; }
+    .source-card { display: grid; gap: 10px; border: 1px solid var(--border); border-radius: 16px; padding: 14px; background: #fff; }
+    .source-card-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
+    .source-card-title { display: flex; gap: 10px; align-items: center; }
+    .source-icon { width: 38px; height: 38px; border-radius: 12px; background: #eef2ff; color: var(--primary); display: grid; place-items: center; font-weight: 900; }
+    .source-path { background: #f8fafc; border: 1px solid var(--border); border-radius: 10px; padding: 9px 10px; color: #475569; overflow-wrap: anywhere; }
+
+    @media (max-width: 1100px) {
+      .content { grid-template-columns: 1fr; }
+      .right-panel { position: static; }
+    }
+
+    @media (max-width: 800px) {
+      .sidebar { position: static; width: 100%; height: auto; }
+      .main { margin-left: 0; width: 100%; }
+      .app { display: block; }
+      .topbar { height: auto; gap: 12px; flex-direction: column; align-items: flex-start; padding: 18px; }
+      .grid.cols-2, .grid.cols-3, .grid.cols-4, .form-row { grid-template-columns: 1fr; }
+    }
+
+    :root {
+      --bg: #f7f7f5;
+      --panel: #ffffff;
+      --text: #18181b;
+      --muted: #71717a;
+      --border: #e4e4e7;
+      --primary: #18181b;
+      --primary-dark: #27272a;
+      --green: #15803d;
+      --red: #b91c1c;
+      --orange: #c2410c;
+      --yellow: #a16207;
+      --blue: #1d4ed8;
+      --gray: #52525b;
+      --shadow: 0 1px 2px rgba(24, 24, 27, .04), 0 8px 24px rgba(24, 24, 27, .04);
+    }
+
+    body {
+      background:
+        radial-gradient(circle at top left, rgba(228, 228, 231, .62), transparent 360px),
+        var(--bg);
+      font-size: 14px;
+      letter-spacing: -.01em;
+    }
+
+    .app {
+      background: transparent;
+    }
+
+    .sidebar {
+      width: 248px;
+      background: rgba(255, 255, 255, .82);
+      color: var(--text);
+      border-right: 1px solid var(--border);
+      padding: 18px 12px;
+      backdrop-filter: blur(18px);
+    }
+
+    .brand {
+      margin-bottom: 18px;
+      padding: 6px 8px 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand strong {
+      font-size: 14px;
+      letter-spacing: -.02em;
+    }
+
+    .brand small {
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .logo {
+      width: 34px;
+      height: 34px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: #fff;
+      color: #18181b;
+      box-shadow: inset 0 -1px 0 rgba(24, 24, 27, .06);
+      font-size: 12px;
+    }
+
+    .nav button {
+      color: #52525b;
+      padding: 9px 10px;
+      border-radius: 8px;
+      font-weight: 560;
+      transition: background .16s ease, color .16s ease, box-shadow .16s ease;
+    }
+
+    .nav button:hover {
+      background: #f4f4f5;
+      color: #18181b;
+    }
+
+    .nav button.active {
+      background: #ffffff;
+      color: #18181b;
+      box-shadow: 0 0 0 1px var(--border), 0 1px 2px rgba(24, 24, 27, .04);
+    }
+
+    .main {
+      margin-left: 248px;
+      width: calc(100% - 248px);
+    }
+
+    .topbar {
+      height: 68px;
+      background: rgba(247, 247, 245, .82);
+      border-bottom: 1px solid var(--border);
+      padding: 0 32px;
+      backdrop-filter: blur(18px);
+    }
+
+    .topbar h1 {
+      font-size: 20px;
+      font-weight: 650;
+      letter-spacing: -.03em;
+    }
+
+    .topbar .muted {
+      display: inline-block;
+      margin-top: 4px;
+      font-size: 12px;
+    }
+
+    .topbar .filters {
+      gap: 8px;
+    }
+
+    select, input, textarea {
+      border-color: var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      background: #fff;
+      color: #27272a;
+      box-shadow: inset 0 1px 0 rgba(24, 24, 27, .02);
+      outline: none;
+      transition: border-color .16s ease, box-shadow .16s ease;
+    }
+
+    select:focus, input:focus, textarea:focus {
+      border-color: #a1a1aa;
+      box-shadow: 0 0 0 3px rgba(24, 24, 27, .08);
+    }
+
+    .btn {
+      border: 1px solid #18181b;
+      border-radius: 8px;
+      padding: 8px 12px;
+      background: #18181b;
+      color: #fff;
+      box-shadow: 0 1px 2px rgba(24, 24, 27, .12);
+      font-size: 13px;
+      font-weight: 600;
+      transition: background .16s ease, border-color .16s ease, transform .16s ease;
+    }
+
+    .btn:hover {
+      background: #27272a;
+      border-color: #27272a;
+      transform: translateY(-1px);
+    }
+
+    .btn.secondary,
+    .btn.success,
+    .btn.warning,
+    .btn.danger {
+      background: #fff;
+      color: #27272a;
+      border-color: var(--border);
+      box-shadow: 0 1px 2px rgba(24, 24, 27, .04);
+    }
+
+    .btn.secondary:hover,
+    .btn.success:hover,
+    .btn.warning:hover,
+    .btn.danger:hover {
+      background: #f4f4f5;
+      border-color: #d4d4d8;
+    }
+
+    .btn.danger { color: var(--red); }
+    .btn.success { color: var(--green); }
+    .btn.warning { color: var(--yellow); }
+    .btn.small {
+      padding: 6px 9px;
+      font-size: 12px;
+    }
+
+    .content {
+      padding: 24px 32px 40px;
+      grid-template-columns: minmax(0, 1fr) 300px;
+      gap: 20px;
+    }
+
+    .grid {
+      gap: 12px;
+    }
+
+    .card,
+    .list-item,
+    .source-card {
+      border-color: var(--border);
+      border-radius: 12px;
+      background: rgba(255, 255, 255, .92);
+      box-shadow: none;
+    }
+
+    .card {
+      padding: 16px;
+    }
+
+    .card:hover,
+    .list-item:hover,
+    .source-card:hover {
+      border-color: #d4d4d8;
+    }
+
+    .card h2,
+    .card h3,
+    .list-item h3 {
+      color: #18181b;
+      font-weight: 650;
+      letter-spacing: -.025em;
+    }
+
+    .card h2 { font-size: 16px; }
+    .card h3, .list-item h3 { font-size: 14px; }
+    .card p, .list-item p { color: var(--muted); font-size: 13px; }
+
+    .kpi {
+      min-height: 112px;
+    }
+
+    .kpi strong {
+      margin-top: 10px;
+      color: #18181b;
+      font-size: 28px;
+      font-weight: 650;
+      letter-spacing: -.04em;
+    }
+
+    .kpi span {
+      color: #71717a;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .badge {
+      border: 1px solid transparent;
+      padding: 3px 8px;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: -.01em;
+    }
+
+    .status-Passed,
+    .status-Approved,
+    .status-Resolved,
+    .status-Ready {
+      background: #f0fdf4;
+      border-color: #bbf7d0;
+      color: #166534;
+    }
+
+    .status-Failed,
+    .status-Open {
+      background: #fef2f2;
+      border-color: #fecaca;
+      color: #991b1b;
+    }
+
+    .status-Running {
+      background: #eff6ff;
+      border-color: #bfdbfe;
+      color: #1e40af;
+    }
+
+    .status-Blocked {
+      background: #fff7ed;
+      border-color: #fed7aa;
+      color: #9a3412;
+    }
+
+    .status-Need,
+    .status-Need-Clarification,
+    .status-Answered,
+    .status-Pending,
+    .status-Review {
+      background: #fffbeb;
+      border-color: #fde68a;
+      color: #92400e;
+    }
+
+    .status-Draft,
+    .status-Generated,
+    .status-Active,
+    .status-Done {
+      background: #f4f4f5;
+      border-color: #e4e4e7;
+      color: #52525b;
+    }
+
+    table {
+      overflow: hidden;
+      border-collapse: separate;
+      border-spacing: 0;
+    }
+
+    th,
+    td {
+      padding: 11px 10px;
+      border-bottom-color: #eeeeef;
+      font-size: 13px;
+    }
+
+    th {
+      color: #71717a;
+      font-size: 11px;
+      font-weight: 650;
+      background: #fafafa;
+    }
+
+    tr:hover td {
+      background: #fafafa;
+    }
+
+    .tabs {
+      gap: 6px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 16px;
+      padding-bottom: 8px;
+    }
+
+    .tab {
+      border: 0;
+      border-radius: 7px;
+      background: transparent;
+      color: #71717a;
+      padding: 7px 9px;
+      font-size: 13px;
+      font-weight: 560;
+    }
+
+    .tab:hover {
+      background: #f4f4f5;
+      color: #27272a;
+    }
+
+    .tab.active {
+      background: #18181b;
+      color: #fff;
+      border-color: transparent;
+      font-weight: 600;
+    }
+
+    .timeline {
+      gap: 8px;
+    }
+
+    .step {
+      border-color: var(--border);
+      border-radius: 10px;
+      background: #fff;
+      padding: 10px 12px;
+    }
+
+    .progress {
+      height: 7px;
+      background: #e4e4e7;
+    }
+
+    .progress > div {
+      background: #18181b;
+    }
+
+    .right-panel {
+      top: 88px;
+      gap: 12px;
+    }
+
+    .assistant-box {
+      background: #18181b;
+      border: 1px solid #27272a;
+      border-radius: 12px;
+      padding: 16px;
+      box-shadow: none;
+    }
+
+    .assistant-box h3 {
+      margin: 0 0 12px;
+      font-size: 14px;
+      font-weight: 650;
+      letter-spacing: -.02em;
+    }
+
+    .assistant-box p {
+      color: #d4d4d8;
+      font-size: 13px;
+    }
+
+    .assistant-box .badge {
+      background: rgba(255, 255, 255, .08);
+      border-color: rgba(255, 255, 255, .12);
+      color: #fafafa;
+    }
+
+    pre {
+      background: #18181b;
+      border: 1px solid #27272a;
+      border-radius: 10px;
+      color: #e4e4e7;
+      box-shadow: none;
+    }
+
+    .toast {
+      background: #18181b;
+      border: 1px solid #27272a;
+      border-radius: 10px;
+      box-shadow: 0 16px 40px rgba(24, 24, 27, .18);
+      font-size: 13px;
+    }
+
+    .modal {
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      box-shadow: 0 24px 60px rgba(24, 24, 27, .18);
+    }
+
+    .modal-close {
+      background: #f4f4f5;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: #52525b;
+    }
+
+    .field label {
+      color: #71717a;
+      font-size: 11px;
+      font-weight: 650;
+    }
+
+    .source-hero {
+      background: #fff;
+      border-color: var(--border);
+    }
+
+    .source-icon {
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      background: #fafafa;
+      color: #18181b;
+      font-size: 12px;
+    }
+
+    .source-path {
+      background: #fafafa;
+      border-color: var(--border);
+      color: #52525b;
+      border-radius: 8px;
+      font-size: 12px;
+    }
+
+    @media (max-width: 800px) {
+      .sidebar {
+        border-right: 0;
+        border-bottom: 1px solid var(--border);
+      }
+
+      .main {
+        margin-left: 0;
+        width: 100%;
+      }
+
+      .content {
+        padding: 18px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="logo">AI</div>
+        <div>
+          <strong>AI QA Agent</strong>
+          <small>Prototype nghiệp vụ</small>
+        </div>
+      </div>
+      <nav class="nav" id="nav"></nav>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div>
+          <h1 id="pageTitle">Dashboard</h1>
+          <span class="muted">Project: Agent QA · Sprint 24 · Môi trường Staging</span>
+        </div>
+        <div class="filters">
+          <select id="projectFilter"><option>Agent QA</option><option>CRM</option><option>Portal</option></select>
+          <select id="envFilter"><option>Staging</option><option>QA</option><option>Dev</option></select>
+          <button class="btn" onclick="runAIQA()">Chạy AI QA</button>
+        </div>
+      </header>
+
+      <section class="content">
+        <div>
+          <section class="page active" id="dashboard"></section>
+          <section class="page" id="stories"></section>
+          <section class="page" id="sourceRegistry"></section>
+        </div>
+
+        <aside class="right-panel">
+          <div class="assistant-box">
+            <h3>AI Assistant Context</h3>
+            <p><span class="badge" id="assistantStep">Bước hiện tại: Dashboard</span></p>
+            <p>Confidence trung bình: <strong id="assistantConfidence">86%</strong></p>
+            <p>Hành động tiếp theo: <strong id="assistantNext">Duyệt test case đang chờ</strong></p>
+            <p>Cảnh báo: <strong id="assistantWarning">1 story thiếu validation rule</strong></p>
+          </div>
+          <div class="card">
+            <h3>Việc cần xử lý</h3>
+            <div class="list" id="todoPanel"></div>
+          </div>
+        </aside>
+      </section>
+    </main>
+  </div>
+
+  <dialog class="modal-backdrop" id="requirementModal" aria-labelledby="requirementModalTitle">
+    <form method="dialog" class="modal">
+      <div class="modal-head">
+        <div>
+          <h2 id="requirementModalTitle">Bổ sung yêu cầu</h2>
+          <p class="muted">Thêm hoặc chỉnh yêu cầu sau khi xem kết quả phân tích. AI sẽ dùng nội dung này khi chạy phân tích lại.</p>
+        </div>
+        <button class="modal-close" type="button" onclick="closeRequirementSupplement()">Đóng</button>
+      </div>
+      <div class="form-row">
+        <div class="field"><label for="requirementTypeInput">Loại bổ sung</label><select id="requirementTypeInput"><option>Nghiệp vụ</option><option>Validation</option><option>Permission Rule</option><option>API Spec</option><option>UI Spec</option><option>Risk/Missing info</option></select></div>
+        <div class="field"><label for="requirementPriorityInput">Mức độ</label><select id="requirementPriorityInput"><option>Bắt buộc</option><option>Nên có</option><option>Ghi chú</option></select></div>
+      </div>
+      <div class="field"><label for="requirementContentInput">Nội dung bổ sung</label><textarea id="requirementContentInput" placeholder="VD: Khi email đã tồn tại, hiển thị message: Email này đã được sử dụng."></textarea></div>
+      <div class="actions"><button class="btn success" type="button" onclick="saveRequirementSupplement()">Lưu bổ sung</button><button class="btn secondary" type="button" onclick="closeRequirementSupplement()">Hủy</button></div>
+    </form>
+  </dialog>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const pages = [
+      ['dashboard', 'Tổng quan'],
+      ['stories', 'User Stories'],
+      ['sourceRegistry', 'Thiết lập']
+    ];
+
+    const state = {
+      activePage: 'dashboard',
+      selectedStoryId: 'US-101',
+      activeStoryStep: 'story',
+      requirementSupplements: [],
+      stories: [
+        { id: 'US-101', title: 'Tạo user mới từ trang quản trị', module: 'User Management', priority: 'High', status: 'Need Clarification', readiness: 72, clarifications: 1, testCases: 0, lastRun: 'Chưa chạy' },
+        { id: 'US-102', title: 'Đăng nhập bằng email và mật khẩu', module: 'Authentication', priority: 'Critical', status: 'Ready for Test Design', readiness: 94, clarifications: 0, testCases: 5, lastRun: 'Passed' },
+        { id: 'US-103', title: 'Lọc đơn hàng theo trạng thái', module: 'Order', priority: 'Medium', status: 'Running', readiness: 88, clarifications: 0, testCases: 4, lastRun: 'Running' },
+        { id: 'US-104', title: 'Xuất báo cáo doanh thu theo tháng', module: 'Report', priority: 'High', status: 'Failed', readiness: 91, clarifications: 0, testCases: 6, lastRun: 'Failed' }
+      ],
+      clarifications: [
+        { id: 'CQ-01', story: 'US-101', question: 'Vai trò nào được phép tạo user mới?', type: 'Single choice + Other', impact: 'Không thể sinh permission test chính xác', options: ['Admin', 'Manager', 'Admin và Manager', 'Khác'], owner: 'PO/BA', required: true, status: 'Open', answer: '' },
+        { id: 'CQ-02', story: 'US-101', question: 'Khi email đã tồn tại, hệ thống cần hiển thị thông báo gì?', type: 'Single choice + Other', impact: 'Không thể assert validation message đúng', options: ['Email đã tồn tại', 'Tài khoản đã tồn tại', 'Email này đã được sử dụng', 'Khác'], owner: 'PO/BA', required: true, status: 'Open', answer: '' },
+        { id: 'CQ-03', story: 'US-101', question: 'User mới tạo mặc định ở trạng thái nào?', type: 'Single choice + Other', impact: 'Test case trạng thái mặc định có thể thiếu', options: ['Active', 'Inactive', 'Pending activation', 'Khác'], owner: 'PO/BA', required: false, status: 'Open', answer: '' }
+      ],
+      sourceRegistry: {
+        gitLink: 'https://git.example.local/agent-qa/frontend.git',
+        uploadedFiles: ['User Story Export.xlsx', 'BRD_User_Management.pdf', 'swagger.json']
+      },
+      sources: [
+        { type: 'Git', name: 'Frontend Repo', path: 'https://git.example.local/agent-qa/frontend.git', reason: 'Source registry khai báo repo chính', info: 'Routing, form component, service layer', confidence: 92, status: 'Accepted' },
+        { type: 'Uploaded File', name: 'BRD_User_Management.pdf', path: 'uploads/BRD_User_Management.pdf', reason: 'File nghiệp vụ được upload', info: 'Role Admin/Manager/HR', confidence: 90, status: 'Accepted' },
+        { type: 'Swagger', name: 'User API', path: '/api/users', reason: 'Endpoint khớp module User Management', info: 'POST /users tạo user', confidence: 91, status: 'Accepted' },
+        { type: 'Figma', name: 'Admin User Screen', path: 'figma://admin-user', reason: 'Tên màn hình khớp story', info: 'Form gồm name, email, role, status', confidence: 84, status: 'Review' }
+      ],
+      specsApproved: false,
+      testCases: [
+        { id: 'TC-001', title: 'Tạo user với email hợp lệ', type: 'Positive', priority: 'High', steps: 'Nhập name, email, role; bấm Lưu', expected: 'User được tạo và hiển thị trong danh sách', status: 'Generated', approval: 'Pending' },
+        { id: 'TC-002', title: 'Không cho tạo user khi email sai định dạng', type: 'Negative', priority: 'High', steps: 'Nhập email sai; bấm Lưu', expected: 'Hiển thị lỗi định dạng email', status: 'Generated', approval: 'Pending' }
+      ],
+      scripts: [
+        { id: 'TS-001', testCase: 'TC-001', framework: 'Playwright', path: 'tests/e2e/user-create.spec.ts', confidence: 88, approval: 'Pending', status: 'Generated' }
+      ],
+      runs: [
+        { id: 'RUN-001', testCase: 'TC-001', status: 'Passed', duration: '8.2s', error: '', debug: 'Không cần' },
+        { id: 'RUN-002', testCase: 'TC-002', status: 'Failed', duration: '6.4s', error: 'Không thấy validation message', debug: 'Chưa phân tích' }
+      ],
+      bugs: [],
+      fixes: [],
+      logs: [
+        { time: '09:10', agent: 'Story Reader Agent', story: 'US-101', step: 'Đọc User Story', output: 'Thiếu permission rule', confidence: 82 },
+        { time: '09:12', agent: 'Source Discovery Agent', story: 'US-101', step: 'Tìm nguồn', output: 'Tìm thấy Swagger và Figma liên quan', confidence: 88 }
+      ],
+      settings: {
+        confidence: 80,
+        rerun: 2,
+        selfFix: 2,
+        timeout: 60
+      }
+    };
+
+    function statusClass(status) {
+      return 'status-' + String(status).replaceAll(' ', '-');
+    }
+
+    function badge(status) {
+      return `<span class="badge ${statusClass(status)}">${status}</span>`;
+    }
+
+    function showToast(message) {
+      const toast = document.getElementById('toast');
+      toast.textContent = message;
+      toast.classList.add('show');
+      setTimeout(() => toast.classList.remove('show'), 2200);
+    }
+
+    function addLog(agent, story, step, output, confidence = 86) {
+      const now = new Date();
+      state.logs.unshift({
+        time: now.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+        agent,
+        story,
+        step,
+        output,
+        confidence
+      });
+    }
+
+    function setPage(id) {
+      state.activePage = id;
+      document.querySelectorAll('.page').forEach(p => p.classList.toggle('active', p.id === id));
+      document.querySelectorAll('.nav button').forEach(b => b.classList.toggle('active', b.dataset.page === id));
+      const page = pages.find(p => p[0] === id);
+      document.getElementById('pageTitle').textContent = page[1];
+      document.getElementById('assistantStep').textContent = 'Bước hiện tại: ' + page[1];
+      updateAssistant();
+      render();
+    }
+
+    function updateAssistant() {
+      const failed = state.runs.filter(r => r.status === 'Failed').length;
+      const pendingCases = state.testCases.filter(t => t.approval === 'Pending').length;
+      const openQuestions = state.clarifications.filter(c => c.status === 'Open').length;
+      document.getElementById('assistantConfidence').textContent = `${Math.round(avgConfidence())}%`;
+      document.getElementById('assistantNext').textContent = openQuestions ? 'Trả lời clarification' : pendingCases ? 'Duyệt test case' : failed ? 'Chạy AI Debug' : 'Theo dõi dashboard';
+      document.getElementById('assistantWarning').textContent = openQuestions ? `${openQuestions} câu hỏi chưa trả lời` : failed ? `${failed} test fail cần phân tích` : 'Không có blocker lớn';
+      renderTodoPanel();
+    }
+
+    function avgConfidence() {
+      const values = [
+        ...state.sources.map(s => s.confidence),
+        ...state.scripts.map(s => s.confidence),
+        ...state.logs.map(l => l.confidence)
+      ];
+      return values.reduce((a, b) => a + b, 0) / values.length;
+    }
+
+    function renderNav() {
+      document.getElementById('nav').innerHTML = pages.map(([id, label]) => `
+        <button class="${id === state.activePage ? 'active' : ''}" data-page="${id}" onclick="setPage('${id}')">${label}</button>
+      `).join('');
+    }
+
+    function renderTodoPanel() {
+      const items = [];
+      const open = state.clarifications.filter(c => c.status === 'Open').length;
+      const pendingCases = state.testCases.filter(t => t.approval === 'Pending').length;
+      const pendingScripts = state.scripts.filter(s => s.approval === 'Pending').length;
+      const failed = state.runs.filter(r => r.status === 'Failed').length;
+      if (open) items.push(`${open} clarification cần trả lời`);
+      if (pendingCases) items.push(`${pendingCases} test case chờ duyệt`);
+      if (pendingScripts) items.push(`${pendingScripts} script chờ duyệt`);
+      if (failed) items.push(`${failed} test fail cần debug`);
+      if (!items.length) items.push('Không có việc khẩn cấp');
+      document.getElementById('todoPanel').innerHTML = items.map(i => `<div class="list-item">${i}</div>`).join('');
+    }
+
+    function renderDashboard() {
+      const total = state.stories.length;
+      const need = state.stories.filter(s => s.status === 'Need Clarification').length;
+      const pass = state.runs.filter(r => r.status === 'Passed').length;
+      const runTotal = state.runs.length || 1;
+      document.getElementById('dashboard').innerHTML = `
+        <div class="grid cols-4">
+          ${kpi('Tổng User Story', total, 'Đang quản lý')}
+          ${kpi('Need Clarification', need, 'Cần PO/BA trả lời')}
+          ${kpi('Test case đã sinh', state.testCases.length, 'Từ AI')}
+          ${kpi('Pass rate', Math.round(pass / runTotal * 100) + '%', 'Test run gần nhất')}
+        </div>
+        <div class="grid cols-2" style="margin-top:16px">
+          <div class="card">
+            <h2>Workflow board</h2>
+            <div class="timeline">
+              ${['Draft','Need Clarification','Ready for Test Design','Running','Passed','Failed','Blocked'].map(st => {
+                const count = state.stories.filter(s => s.status === st).length;
+                return `<div class="step"><span>${st}</span>${badge(count + ' story')}</div>`;
+              }).join('')}
+            </div>
+          </div>
+          <div class="card">
+            <h2>Chỉ số chất lượng</h2>
+            <p>Bug AI phát hiện: <strong>${state.bugs.length}</strong></p>
+            <p>Flaky rate: <strong>4%</strong></p>
+            <p>AI accuracy: <strong>87%</strong></p>
+            <p>Human correction rate: <strong>12%</strong></p>
+            <p>Thời gian tiết kiệm: <strong>18 giờ</strong></p>
+            <div class="progress"><div style="width:87%"></div></div>
+            <div class="actions">
+              <button class="btn secondary" onclick="exportReport()">Xuất báo cáo</button>
+              <button class="btn warning" onclick="rerunFailed()">Chạy lại failed tests</button>
+            </div>
+          </div>
+        </div>
+        <div class="card" style="margin-top:16px">
+          <h2>Việc cần xử lý</h2>
+          ${storyTable(state.stories.slice(0, 4))}
+        </div>
+      `;
+    }
+
+    function kpi(label, value, sub) {
+      return `<div class="card kpi"><div><span>${label}</span><strong>${value}</strong><p>${sub}</p></div></div>`;
+    }
+
+    function storyTable(stories) {
+      return `<table><thead><tr><th>ID</th><th>Tiêu đề</th><th>Module</th><th>Priority</th><th>Status</th><th>Readiness</th><th>Action</th></tr></thead><tbody>
+        ${stories.map(s => `<tr>
+          <td class="mono">${s.id}</td><td>${s.title}</td><td>${s.module}</td><td>${s.priority}</td><td>${badge(s.status)}</td><td>${s.readiness}%</td>
+          <td><button class="btn small secondary" onclick="openStory('${s.id}')">Chi tiết</button> <button class="btn small" onclick="runAIQA('${s.id}')">Chạy AI</button></td>
+        </tr>`).join('')}
+      </tbody></table>`;
+    }
+
+    function getStorySteps(story) {
+      const hasOpenQuestion = state.clarifications.some(c => c.story === story.id && c.status === 'Open');
+      const allCasesApproved = state.testCases.length && state.testCases.every(t => t.approval === 'Approved');
+      const allScriptsApproved = state.scripts.length && state.scripts.every(s => s.approval === 'Approved');
+      const hasFailed = state.runs.some(r => r.status === 'Failed');
+      return [
+        { id: 'story', label: 'Story & Clarification', status: hasOpenQuestion ? 'Chờ trả lời' : 'Xong' },
+        { id: 'analysis', label: 'Kết quả phân tích', status: state.specsApproved ? 'Đã duyệt' : 'Chờ duyệt' },
+        { id: 'testcase', label: 'Test Case', status: allCasesApproved ? 'Xong' : 'Chờ duyệt' },
+        { id: 'script', label: 'Test Script', status: allScriptsApproved ? 'Xong' : 'Chờ duyệt' },
+        { id: 'run', label: 'Chạy Test', status: story.lastRun === 'Passed' ? 'Xong' : story.lastRun === 'Failed' ? 'Fail' : 'Chưa chạy' },
+        { id: 'debug', label: 'Debug/Fix', status: hasFailed ? 'Cần xử lý' : 'Không có lỗi' }
+      ];
+    }
+
+    function setStoryStep(id) {
+      state.activeStoryStep = id;
+      render();
+    }
+
+    function renderStoryStep(story) {
+      if (state.activeStoryStep === 'story') return renderStoryStepStory(story);
+      if (state.activeStoryStep === 'analysis') return renderStoryStepAnalysis(story);
+      if (state.activeStoryStep === 'testcase') return renderStoryStepTestCase();
+      if (state.activeStoryStep === 'script') return renderStoryStepScript();
+      if (state.activeStoryStep === 'run') return renderStoryStepRun();
+      return renderStoryStepDebug();
+    }
+
+    function renderClarificationOptions(id) {
+      const item = state.clarifications.find(c => c.id === id) || state.clarifications[0];
+      const options = Array.isArray(item.options) ? item.options : String(item.options).split(',').map(o => o.trim());
+      return options.map(option => `<option value="${option}">${option}</option>`).join('');
+    }
+
+    function toggleOtherAnswer(id) {
+      const option = document.getElementById(`clarifyOption-${id}`)?.value;
+      const wrap = document.getElementById(`otherAnswerWrap-${id}`);
+      if (wrap) wrap.style.display = option === 'Khác' ? 'block' : 'none';
+    }
+
+    function renderQuestionQueue(storyId) {
+      const questions = state.clarifications.filter(c => c.story === storyId);
+      const required = questions.filter(q => q.required);
+      const answeredRequired = required.filter(q => q.status === 'Answered');
+      const canContinue = answeredRequired.length === required.length;
+      return `
+        <div style="display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap">
+          <div><h3>AI cần làm rõ ${questions.length} điểm</h3><p>${answeredRequired.length}/${required.length} câu bắt buộc đã trả lời</p></div>
+          ${badge(canContinue ? 'Ready' : 'Need Clarification')}
+        </div>
+        <div class="progress"><div style="width:${required.length ? Math.round(answeredRequired.length / required.length * 100) : 100}%"></div></div>
+        <div class="list" style="margin-top:14px">
+          ${questions.map(q => `<div class="list-item">
+            <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start"><div><strong>${q.id}. ${q.question}</strong><p>Impact: ${q.impact}</p><p>${q.required ? 'Bắt buộc trả lời' : 'Có thể bỏ qua'}</p></div>${badge(q.status)}</div>
+            <div class="field"><label>Chọn đáp án</label><select id="clarifyOption-${q.id}" onchange="toggleOtherAnswer('${q.id}')">${renderClarificationOptions(q.id)}</select></div>
+            <div class="field" id="otherAnswerWrap-${q.id}" style="margin-top:12px;display:none"><label>Nhập câu trả lời khác</label><textarea id="clarifyAnswer-${q.id}"></textarea></div>
+            ${q.answer ? `<p><strong>Đã trả lời:</strong> ${q.answer}</p>` : ''}
+            <div class="actions"><button class="btn small" onclick="answerClarification('${q.id}')">Lưu câu trả lời</button>${!q.required ? `<button class="btn small secondary" onclick="skipClarification('${q.id}')">Bỏ qua</button>` : ''}</div>
+          </div>`).join('')}
+        </div>
+        <div class="actions"><button class="btn ${canContinue ? '' : 'secondary'}" onclick="continueAnalysis()" ${canContinue ? '' : 'disabled'}>Tiếp tục phân tích</button></div>`;
+    }
+
+    function renderStoryStepStory(s) {
+      return `
+        <div class="grid cols-2">
+          <div class="list-item">
+            <h3>Nội dung story</h3>
+            <p><strong>As a</strong> Admin</p>
+            <p><strong>I want to</strong> tạo user mới</p>
+            <p><strong>So that</strong> quản lý tài khoản nội bộ</p>
+            <p><strong>Acceptance Criteria</strong></p>
+            <ul><li>Given admin ở trang quản trị</li><li>When nhập thông tin hợp lệ và bấm Lưu</li><li>Then user mới được tạo</li></ul>
+            <h3>Thông tin đầu vào</h3>
+            <p>Title: đủ</p><p>Description: đủ</p><p>Acceptance Criteria: đủ</p>
+            <div class="progress"><div style="width:${s.readiness}%"></div></div>
+          </div>
+          <div class="list-item">
+            ${renderQuestionQueue(s.id)}
+          </div>
+        </div>`;
+    }
+
+    function renderStoryStepAnalysis(story) {
+      const pipeline = [
+        { title: '1. Đầu vào', status: 'Done', text: `${story.id} · ${story.title}` },
+        { title: '2. Tìm nguồn', status: 'Done', text: `${state.sources.length} nguồn liên quan` },
+        { title: '3. Phân tích nghiệp vụ', status: 'Done', text: 'Rule, validation, permission đã trích xuất' },
+        { title: '4. Sinh UI/API Spec', status: state.specsApproved ? 'Approved' : 'Pending', text: 'UI route + API endpoint đã có bản nháp' },
+        { title: '5. Review', status: state.specsApproved ? 'Approved' : 'Pending', text: state.specsApproved ? 'Sẵn sàng thiết kế test' : 'Chờ BA/Dev duyệt' }
+      ];
+      const supplements = state.requirementSupplements.filter(item => item.story === story.id);
+      const supplementHtml = renderRequirementSupplements(supplements);
+      return `
+        <div class="actions"><button class="btn" onclick="runDiscovery()">Chạy AI phân tích</button><button class="btn success" onclick="approveSpecs()">Duyệt Spec</button><button class="btn warning" onclick="openRequirementSupplement()">Bổ sung yêu cầu</button></div>
+        <div class="grid cols-2" style="margin-top:16px">
+          <div class="list-item"><h3>Pipeline phân tích</h3><div class="timeline">${pipeline.map(item => `<div class="step"><div><strong>${item.title}</strong><p>${item.text}</p></div>${badge(item.status)}</div>`).join('')}</div></div>
+          <div class="list-item"><h3>Kết quả phân tích cần duyệt</h3><p><strong>Business (Nghiệp vụ):</strong> Admin và Manager được tạo user mới để quản lý tài khoản nội bộ.</p><p><strong>Validation:</strong> Email bắt buộc đúng định dạng, Role bắt buộc, email không được trùng.</p><p><strong>Permission Rule:</strong> Admin và Manager có quyền tạo user. HR chỉ được xem danh sách.</p><p><strong>API Spec:</strong> POST <span class="mono">/api/users</span>, request gồm name, email, role, status; lỗi 400/403/409.</p><p><strong>UI Spec:</strong> Màn <span class="mono">/admin/users/new</span>, field Họ tên, Email, Role, Trạng thái; action Lưu, Hủy.</p></div>
+        </div>
+        ${supplementHtml}
+        <div class="list-item" style="margin-top:16px"><h3>Nguồn AI đã đọc</h3><table><thead><tr><th>Type</th><th>Name</th><th>Path/File</th></tr></thead><tbody>${state.sources.map(s => `<tr><td>${s.type}</td><td>${s.name}</td><td class="mono">${s.path}</td></tr>`).join('')}</tbody></table></div>`;
+    }
+
+    function renderRequirementSupplements(supplements) {
+      if (!supplements.length) return '';
+      const items = supplements.map(item => `<div class="list-item"><strong>${item.type} · ${item.priority}</strong><p>${item.content}</p><span class="muted">${item.createdAt}</span></div>`).join('');
+      return `<div class="list-item" style="margin-top:16px"><h3>Yêu cầu bổ sung</h3><div class="list">${items}</div></div>`;
+    }
+
+    function renderStoryStepTestCase() {
+      return `<div class="actions"><button class="btn" onclick="generateTestCases()">Sinh test case</button><button class="btn secondary" onclick="addManualTestCase()">Thêm thủ công</button></div>${renderTestCaseBody()}`;
+    }
+
+    function renderStoryStepScript() {
+      return `<div class="actions"><button class="btn" onclick="generateScript()">Sinh script</button><button class="btn warning" onclick="rerunFailed()">Chạy failed only</button></div>${renderScriptBody()}`;
+    }
+
+    function renderStoryStepRun() {
+      return `<div class="actions"><button class="btn" onclick="runTests()">Run</button><button class="btn danger" onclick="showToast('Đã dừng test run mock')">Stop</button><button class="btn warning" onclick="rerunFailed()">Rerun failed</button></div>${renderRunBody()}`;
+    }
+
+    function renderStoryStepDebug() {
+      return `${renderIssueBody()}`;
+    }
+
+    function renderStories() {
+      const s = state.stories.find(story => story.id === state.selectedStoryId) || state.stories[0];
+      const steps = getStorySteps(s);
+      document.getElementById('stories').innerHTML = `
+        <div class="card">
+          <h2>User Stories</h2>
+          <div class="form-row">
+            <input placeholder="Tìm theo ID hoặc tiêu đề" />
+            <select><option>Tất cả status</option><option>Need Clarification</option><option>Running</option><option>Failed</option></select>
+          </div>
+          ${storyTable(state.stories)}
+          <div class="actions"><button class="btn secondary" onclick="createMockStory()">Tạo User Story</button><button class="btn secondary" onclick="showToast('Đã import 3 story mock')">Import User Story</button></div>
+        </div>
+
+        <div class="card" style="margin-top:16px">
+          <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap">
+            <div>
+              <h2>${s.id} · ${s.title}</h2>
+              <p>${s.module} · ${s.priority} · ${badge(s.status)} · Readiness ${s.readiness}%</p>
+            </div>
+            <div class="actions"><button class="btn" onclick="runAIQA('${s.id}')">Chạy AI QA</button>
+          </div>
+          <div class="tabs" style="margin-top:16px">
+            ${steps.map(step => `<button class="tab ${state.activeStoryStep === step.id ? 'active' : ''}" onclick="setStoryStep('${step.id}')">${step.label} · ${step.status}</button>`).join('')}
+          </div>
+          <div id="storyStepContent">${renderStoryStep(s)}</div>
+        </div>
+      `;
+    }
+
+    function renderClarification() {
+      document.getElementById('clarification').innerHTML = `
+        <div class="card">
+          <h2>Clarification</h2>
+          <table><thead><tr><th>ID</th><th>Story</th><th>Câu hỏi</th><th>Impact</th><th>Owner</th><th>Status</th><th>Action</th></tr></thead><tbody>
+          ${state.clarifications.map(c => `<tr><td>${c.id}</td><td>${c.story}</td><td>${c.question}<br><span class="muted">Gợi ý: ${c.options}</span></td><td>${c.impact}</td><td>${c.owner}</td><td>${badge(c.status)}</td><td><button class="btn small" onclick="answerClarification('${c.id}')">Trả lời</button></td></tr>`).join('')}
+          </tbody></table>
+        </div>
+        <div class="card" style="margin-top:16px">
+          <h2>Trả lời nhanh</h2>
+          <textarea id="clarifyAnswer">Admin và Manager được tạo user. HR chỉ được xem danh sách.</textarea>
+          <div class="actions"><button class="btn" onclick="answerClarification('CQ-01')">Lưu câu trả lời</button><button class="btn secondary" onclick="markReady()">Chuyển Ready for Test Design</button></div>
+        </div>
+      `;
+    }
+
+    function renderSources() {
+      document.getElementById('sources').innerHTML = `
+        <div class="card">
+          <h2>Source Registry</h2>
+          <div class="grid cols-3">
+            <div><strong>Figma URL</strong><p>figma://agent-qa/admin</p></div>
+            <div><strong>Swagger URL</strong><p>/docs/swagger.json</p></div>
+            <div><strong>Git repo</strong><p>git://agent-qa</p></div>
+            <div><strong>DB schema</strong><p>schema/users.sql</p></div>
+            <div><strong>Test env</strong><p>https://staging.example.local</p></div>
+            <div><strong>Test account</strong><p>admin_user</p></div>
+          </div>
+          <div class="actions"><button class="btn" onclick="runDiscovery()">Chạy lại discovery</button><button class="btn secondary" onclick="addManualSource()">Thêm source thủ công</button></div>
+        </div>
+        <div class="card" style="margin-top:16px">
+          <h2>Kết quả discovery</h2>
+          <table><thead><tr><th>Type</th><th>Name</th><th>Path</th><th>Reason</th><th>Info</th><th>Confidence</th><th>Status</th></tr></thead><tbody>
+            ${state.sources.map(s => `<tr><td>${s.type}</td><td>${s.name}</td><td class="mono">${s.path}</td><td>${s.reason}</td><td>${s.info}</td><td>${s.confidence}%</td><td>${badge(s.status)}</td></tr>`).join('')}
+          </tbody></table>
+        </div>
+      `;
+    }
+
+    function renderSpecs() {
+      document.getElementById('specs').innerHTML = `
+        <div class="card">
+          <h2>UI/API Spec</h2>
+          <div class="tabs"><button class="tab active">UI Spec</button><button class="tab">API Spec</button><button class="tab">Review</button></div>
+          <div class="grid cols-2">
+            <div class="list-item">
+              <h3>UI Spec: Tạo user</h3>
+              <p>Route: <span class="mono">/admin/users/new</span></p>
+              <p>Field: Họ tên, Email, Role, Trạng thái</p>
+              <p>Action: Lưu, Hủy, Reset form</p>
+              <p>Validation: Email bắt buộc đúng định dạng, Role bắt buộc</p>
+              <p>Permission: Admin, Manager tạo user; HR readonly</p>
+              <p>State: loading, success, validation error, empty role list</p>
+            </div>
+            <div class="list-item">
+              <h3>API Spec: POST /users</h3>
+              <p>Method: POST</p>
+              <p>Request: name, email, role, status</p>
+              <p>Response: id, name, email, role, status, createdAt</p>
+              <p>Error: 400 validation, 403 permission, 409 duplicate email</p>
+              <p>Auth: Bearer token</p>
+            </div>
+          </div>
+          <p style="margin-top:12px">Trạng thái duyệt: ${badge(state.specsApproved ? 'Approved' : 'Pending')}</p>
+          <div class="actions"><button class="btn success" onclick="approveSpecs()">Duyệt Spec</button><button class="btn warning" onclick="openRequirementSupplement()">Bổ sung yêu cầu</button></div>
+        </div>
+      `;
+    }
+
+    function renderAnalysis() {
+      const story = state.stories[0];
+      const pipeline = [
+        { title: '1. Đầu vào', status: 'Done', text: `${story.id} · ${story.title}`, detail: `Readiness ${story.readiness}% · ${story.status}` },
+        { title: '2. Tìm nguồn', status: 'Done', text: `${state.sources.length} nguồn liên quan`, detail: 'Swagger, Figma, Source Code, Business Docs' },
+        { title: '3. Phân tích nghiệp vụ', status: 'Done', text: 'Rule, validation, permission đã được trích xuất', detail: 'Còn rủi ro: duplicate email message chưa rõ' },
+        { title: '4. Sinh UI/API Spec', status: state.specsApproved ? 'Approved' : 'Pending', text: 'UI route + API endpoint đã có bản nháp', detail: 'Cần duyệt trước khi sinh test case' },
+        { title: '5. Review & chuyển tiếp', status: state.specsApproved ? 'Approved' : 'Pending', text: state.specsApproved ? 'Sẵn sàng sinh test case' : 'Đang chờ BA/Dev duyệt', detail: 'Next: Sinh test case từ spec đã duyệt' }
+      ];
+      document.getElementById('analysis').innerHTML = `
+        <div class="card">
+          <h2>Kết quả phân tích</h2>
+          <p>AI đã phân tích yêu cầu, source, nghiệp vụ và UI/API Spec. Người dùng xem kết quả tại đây rồi duyệt trước khi sang Test Case.</p>
+          <div class="actions"><button class="btn" onclick="runDiscovery()">Chạy AI phân tích</button><button class="btn success" onclick="approveSpecs()">Duyệt Spec</button><button class="btn warning" onclick="openRequirementSupplement()">Bổ sung yêu cầu</button></div>
+        </div>
+
+        <div class="card" style="margin-top:16px">
+          <h2>Pipeline phân tích</h2>
+          <div class="timeline">
+            ${pipeline.map(item => `<div class="step"><div><strong>${item.title}</strong><p>${item.text}</p><span class="muted">${item.detail}</span></div>${badge(item.status)}</div>`).join('')}
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:16px">
+          <h2>Kết quả phân tích hợp nhất</h2>
+          <div class="grid cols-2">
+            <div class="list-item">
+              <h3>Nghiệp vụ</h3>
+              <p><strong>Business rule:</strong> Admin và Manager được tạo user.</p>
+              <p><strong>Validation:</strong> Email bắt buộc đúng định dạng, Role bắt buộc.</p>
+              <p><strong>Permission:</strong> HR chỉ xem danh sách, không được tạo user.</p>
+              <p><strong>Risk:</strong> Message lỗi duplicate email chưa rõ.</p>
+            </div>
+            <div class="list-item">
+              <h3>UI/API Spec</h3>
+              <p><strong>UI route:</strong> <span class="mono">/admin/users/new</span></p>
+              <p><strong>Fields:</strong> Họ tên, Email, Role, Trạng thái</p>
+              <p><strong>API:</strong> POST <span class="mono">/api/users</span></p>
+              <p><strong>Error:</strong> 400 validation, 403 permission, 409 duplicate email</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:16px">
+          <h2>Nguồn sử dụng</h2>
+          <table><thead><tr><th>Type</th><th>Name</th><th>Reason</th><th>Extracted info</th><th>Confidence</th><th>Status</th></tr></thead><tbody>
+            ${state.sources.map(s => `<tr><td>${s.type}</td><td>${s.name}<br><span class="muted mono">${s.path}</span></td><td>${s.reason}</td><td>${s.info}</td><td>${s.confidence}%</td><td>${badge(s.status)}</td></tr>`).join('')}
+          </tbody></table>
+        </div>
+
+        <div class="card" style="margin-top:16px">
+          <h2>Review gate</h2>
+          <div class="grid cols-3">
+            <div class="list-item"><strong>BA review</strong><p>Kiểm tra rule nghiệp vụ và validation.</p>${badge(state.specsApproved ? 'Approved' : 'Pending')}</div>
+            <div class="list-item"><strong>Dev review</strong><p>Kiểm tra endpoint, request/response, error code.</p>${badge(state.specsApproved ? 'Approved' : 'Pending')}</div>
+            <div class="list-item"><strong>QA handoff</strong><p>Sau khi duyệt, sinh test scenario/test case.</p>${badge(state.specsApproved ? 'Ready' : 'Blocked')}</div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderTestCaseBody() {
+      return `
+        <div class="grid cols-4" style="margin-top:16px">
+          ${kpi('Scenario', 3, 'Luồng chính')}${kpi('Test case', state.testCases.length, 'AI generated')}${kpi('AC coverage', '92%', 'Acceptance Criteria')}${kpi('Rule coverage', '85%', 'Business/Validation')}
+        </div>
+        <div class="list-item" style="margin-top:16px">
+          <h3>Test Case</h3>
+          <table><thead><tr><th>ID</th><th>Title</th><th>Type</th><th>Priority</th><th>Steps</th><th>Expected</th><th>Approval</th><th>Action</th></tr></thead><tbody>
+            ${state.testCases.map(t => `<tr><td>${t.id}</td><td>${t.title}</td><td>${t.type}</td><td>${t.priority}</td><td>${t.steps}</td><td>${t.expected}</td><td>${badge(t.approval)}</td><td><button class="btn small success" onclick="approveTestCase('${t.id}')">Duyệt</button></td></tr>`).join('')}
+          </tbody></table>
+        </div>`;
+    }
+
+    function renderTestCases() {
+      document.getElementById('testcases').innerHTML = `<div class="card"><h2>Thiết kế Test</h2><div class="actions"><button class="btn" onclick="generateTestCases()">Sinh test case</button><button class="btn secondary" onclick="addManualTestCase()">Thêm thủ công</button></div>${renderTestCaseBody()}</div>`;
+    }
+
+    function renderScripts() {
+      document.getElementById('scripts').innerHTML = `
+        <div class="card">
+          <h2>Test Script</h2>
+          <table><thead><tr><th>ID</th><th>Test case</th><th>Framework</th><th>File path</th><th>Confidence</th><th>Approval</th><th>Action</th></tr></thead><tbody>
+            ${state.scripts.map(s => `<tr><td>${s.id}</td><td>${s.testCase}</td><td>${s.framework}</td><td class="mono">${s.path}</td><td>${s.confidence}%</td><td>${badge(s.approval)}</td><td><button class="btn small success" onclick="approveScript('${s.id}')">Duyệt</button> <button class="btn small" onclick="runTests()">Chạy</button></td></tr>`).join('')}
+          </tbody></table>
+          <div class="actions"><button class="btn" onclick="generateScript()">Sinh script</button><button class="btn warning" onclick="rerunFailed()">Chạy failed only</button></div>
+        </div>
+        <div class="card" style="margin-top:16px">
+          <h2>Code preview</h2>
+          <pre>import { test, expect } from '@playwright/test';
+
+test('Tạo user với email hợp lệ', async ({ page }) => {
+  await page.goto('/admin/users/new');
+  await page.getByLabel('Họ tên').fill('Nguyễn Văn A');
+  await page.getByLabel('Email').fill('vana@example.com');
+  await page.getByLabel('Role').selectOption('Manager');
+  await page.getByRole('button', { name: 'Lưu' }).click();
+  await expect(page.getByText('Tạo user thành công')).toBeVisible();
+});</pre>
+        </div>
+      `;
+    }
+
+    function renderScriptBody() {
+      return `
+        <div class="list-item" style="margin-top:16px">
+          <h3>Test Script</h3>
+          <table><thead><tr><th>ID</th><th>Test case</th><th>Framework</th><th>File path</th><th>Confidence</th><th>Approval</th><th>Action</th></tr></thead><tbody>
+            ${state.scripts.map(s => `<tr><td>${s.id}</td><td>${s.testCase}</td><td>${s.framework}</td><td class="mono">${s.path}</td><td>${s.confidence}%</td><td>${badge(s.approval)}</td><td><button class="btn small success" onclick="approveScript('${s.id}')">Duyệt</button> <button class="btn small" onclick="runTests()">Chạy</button></td></tr>`).join('')}
+          </tbody></table>
+        </div>
+        <div class="list-item" style="margin-top:16px">
+          <h3>Code preview</h3>
+          <pre>import { test, expect } from '@playwright/test';
+
+test('Tạo user với email hợp lệ', async ({ page }) => {
+  await page.goto('/admin/users/new');
+  await page.getByLabel('Họ tên').fill('Nguyễn Văn A');
+  await page.getByLabel('Email').fill('vana@example.com');
+  await page.getByLabel('Role').selectOption('Manager');
+  await page.getByRole('button', { name: 'Lưu' }).click();
+  await expect(page.getByText('Tạo user thành công')).toBeVisible();
+});</pre>
+        </div>`;
+    }
+
+    function renderAutomation() {
+      document.getElementById('automation').innerHTML = `<div class="card"><h2>Automation</h2><div class="actions"><button class="btn" onclick="generateScript()">Sinh script</button><button class="btn warning" onclick="rerunFailed()">Chạy failed only</button></div>${renderScriptBody()}</div>`;
+    }
+
+    function renderRunBody() {
+      const counts = ['Passed','Failed','Skipped','Blocked','Flaky'].map(st => state.runs.filter(r => r.status === st).length);
+      return `
+        <div class="grid cols-4" style="margin-top:16px">
+          ${kpi('Passed', counts[0], 'Test result')}${kpi('Failed', counts[1], 'Cần debug')}${kpi('Blocked', counts[3], 'Do env/data')}${kpi('Duration', '14.6s', 'Run gần nhất')}
+        </div>
+        <div class="list-item" style="margin-top:16px">
+          <h3>Result table</h3>
+          <table><thead><tr><th>Test case</th><th>Status</th><th>Duration</th><th>Error</th><th>Debug</th><th>Evidence</th></tr></thead><tbody>
+            ${state.runs.map(r => `<tr><td>${r.testCase}</td><td>${badge(r.status)}</td><td>${r.duration}</td><td>${r.error || '-'}</td><td>${r.debug}</td><td><button class="btn small secondary" onclick="showToast('Mở screenshot/video/trace mock')">Xem</button></td></tr>`).join('')}
+          </tbody></table>
+        </div>`;
+    }
+
+    function renderTestRuns() {
+      document.getElementById('testruns').innerHTML = `<div class="card"><h2>Chạy Test</h2><div class="form-row"><select><option>Run by story</option><option>Run by module</option><option>Run by test case</option><option>Failed only</option></select><select><option>Staging</option><option>QA</option></select></div><div class="actions"><button class="btn" onclick="runTests()">Run</button><button class="btn danger" onclick="showToast('Đã dừng test run mock')">Stop</button><button class="btn warning" onclick="rerunFailed()">Rerun failed</button><button class="btn secondary" onclick="exportReport()">Export report</button></div>${renderRunBody()}</div>`;
+    }
+
+    function renderDebugBugs() {
+      document.getElementById('debugbugs').innerHTML = `
+        <div class="card">
+          <h2>Debug & Bug</h2>
+          <table><thead><tr><th>Test case</th><th>Error</th><th>Classification</th><th>Confidence</th><th>Action</th></tr></thead><tbody>
+            ${state.runs.filter(r => r.status === 'Failed').map(r => `<tr><td>${r.testCase}</td><td>${r.error}</td><td>${r.classification || 'Chưa phân tích'}</td><td>${r.confidence || '-'}%</td><td><button class="btn small" onclick="aiDebug('${r.testCase}')">AI Debug</button> <button class="btn small danger" onclick="logBug('${r.testCase}')">Log Bug</button></td></tr>`).join('') || '<tr><td colspan="5">Không có test fail</td></tr>'}
+          </tbody></table>
+        </div>
+        <div class="card" style="margin-top:16px">
+          <h2>Bug đã log</h2>
+          <table><thead><tr><th>ID</th><th>Title</th><th>Severity</th><th>Priority</th><th>Status</th><th>Owner</th></tr></thead><tbody>
+            ${state.bugs.map(b => `<tr><td>${b.id}</td><td>${b.title}</td><td>${b.severity}</td><td>${b.priority}</td><td>${badge(b.status)}</td><td>${b.owner}</td></tr>`).join('') || '<tr><td colspan="6">Chưa có bug</td></tr>'}
+          </tbody></table>
+        </div>
+        <div class="card" style="margin-top:16px">
+          <h2>Evidence viewer</h2>
+          <p>Screenshot: validation-message-missing.png</p>
+          <p>Console log: Không có lỗi JS</p>
+          <p>Network log: POST /users trả 400 email_invalid</p>
+          <p>Expected: hiển thị “Email không đúng định dạng”</p>
+          <p>Actual: không có thông báo lỗi</p>
+        </div>
+      `;
+    }
+
+    function renderFixes() {
+      document.getElementById('fixes').innerHTML = `
+        <div class="card">
+          <h2>Fix Suggestion</h2>
+          <table><thead><tr><th>Type</th><th>Target</th><th>Suggestion</th><th>Risk</th><th>Confidence</th><th>Status</th><th>Action</th></tr></thead><tbody>
+            ${state.fixes.map(f => `<tr><td>${f.type}</td><td>${f.target}</td><td>${f.suggestion}</td><td>${f.risk}</td><td>${f.confidence}%</td><td>${badge(f.status)}</td><td><button class="btn small success" onclick="applySelfHeal('${f.target}')">Áp dụng</button></td></tr>`).join('') || '<tr><td colspan="7">Chưa có đề xuất fix</td></tr>'}
+          </tbody></table>
+          <div class="actions"><button class="btn" onclick="createFixSuggestion()">Tạo fix suggestion mock</button><button class="btn warning" onclick="applySelfHeal('TC-002')">Self-heal Script</button></div>
+        </div>
+        <div class="card" style="margin-top:16px">
+          <h2>Before/After snippet</h2>
+          <pre>// Before
+await expect(page.getByText('Email invalid')).toBeVisible();
+
+// After
+await expect(page.getByText('Email không đúng định dạng')).toBeVisible();</pre>
+        </div>
+      `;
+    }
+
+    function renderIssueBody() {
+      triageFailedRuns({ silent: true });
+      const failedRuns = state.runs.filter(r => r.status === 'Failed');
+      return `
+        <div class="list-item" style="margin-top:16px">
+          <div style="display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap">
+            <div><h3>Scripts lỗi cần xử lý</h3><p>AI đánh giá ngầm nguyên nhân lỗi. Chỉ hiện script fail và suggest để người dùng sửa source code/env khi cần.</p></div>
+          </div>
+          <table><thead><tr><th>Script/Test case</th><th>Lỗi</th><th>Suggest cho người dùng</th><th>Action</th></tr></thead><tbody>
+            ${failedRuns.map(r => `<tr><td><strong>${r.testCase}</strong><br><span class="muted mono">${scriptPathForRun(r.testCase)}</span></td><td>${r.error || '-'}</td><td>${r.suggestion || 'Chưa có suggest'}</td><td><button class="btn small" onclick="aiDebug('${r.testCase}')">Xem chi tiết</button></td></tr>`).join('') || '<tr><td colspan="4">Không có script lỗi</td></tr>'}
+          </tbody></table>
+        </div>
+        <div class="list-item" style="margin-top:16px"><h3>Evidence viewer</h3><p>Screenshot: validation-message-missing.png</p><p>Network log: POST /users trả 400 email_invalid</p><p>Expected: hiển thị “Email không đúng định dạng”</p><p>Actual: không có thông báo lỗi</p></div>`;
+    }
+
+    function renderIssues() {
+      document.getElementById('issues').innerHTML = `<div class="card"><h2>Lỗi & Fix</h2><div class="actions"><button class="btn" onclick="createFixSuggestion()">Tạo fix suggestion</button><button class="btn warning" onclick="applySelfHeal('TC-002')">Self-heal Script</button></div>${renderIssueBody()}</div>`;
+    }
+
+    function renderLogs() {
+      document.getElementById('logs').innerHTML = `
+        <div class="card">
+          <h2>Agent Execution Log</h2>
+          <table><thead><tr><th>Time</th><th>Agent</th><th>Story</th><th>Step</th><th>Output</th><th>Confidence</th></tr></thead><tbody>
+            ${state.logs.map(l => `<tr><td>${l.time}</td><td>${l.agent}</td><td>${l.story}</td><td>${l.step}</td><td>${l.output}</td><td>${l.confidence}%</td></tr>`).join('')}
+          </tbody></table>
+          <div class="actions"><button class="btn secondary" onclick="exportReport()">Export audit log</button></div>
+        </div>
+      `;
+    }
+
+    function renderSettings() {
+      document.getElementById('settings').innerHTML = `
+        <div class="grid cols-2">
+          <div class="card">
+            <h2>Source Registry</h2>
+            <p class="muted">Nguồn AI dùng để discovery cho từng User Story.</p>
+            <label>Git link</label>
+            <input id="gitLinkInput" style="width:100%;margin:8px 0 12px" value="${state.sourceRegistry.gitLink}" placeholder="https://git.example.local/team/project.git" />
+            <label>Upload file nghiệp vụ/API/UI</label>
+            <input id="sourceFileInput" type="file" multiple style="width:100%;margin:8px 0 12px" />
+            <div class="list-item">
+              <strong>File đã upload</strong>
+              <p>${state.sourceRegistry.uploadedFiles.join(', ')}</p>
+            </div>  
+            <div class="actions"><button class="btn secondary" onclick="saveSourceRegistry()">Lưu Source Registry</button><button class="btn secondary" onclick="addMockUploadedFile()">Upload mock</button></div>
+          </div>
+          <div class="card"><h2>Environment</h2><div class="form-row"><input value="https://staging.example.local" /><input value="admin_user" /></div><div class="form-row"><input value="FEATURE_AI_QA=true" /><input value="secret://qa/api-token" /></div><button class="btn secondary" onclick="showToast('Kết nối thành công mock')">Test connection</button></div>
+          <div class="card"><h2>Permission</h2><p>Admin: full access</p><p>QA Lead: approve test case</p><p>QA Automation: approve script</p><p>Developer: view bug, approve product fix</p><button class="btn secondary" onclick="showToast('Đã lưu permission mock')">Lưu permission</button></div>
+          <div class="card"><h2>Threshold</h2><div class="form-row"><input value="${state.settings.confidence}" /><input value="${state.settings.rerun}" /></div><div class="form-row"><input value="${state.settings.selfFix}" /><input value="${state.settings.timeout}" /></div><button class="btn secondary" onclick="showToast('Đã lưu threshold mock')">Lưu threshold</button></div>
+        </div>
+      `;
+    }
+
+    function renderSourceRegistry() {
+      document.getElementById('sourceRegistry').innerHTML = `
+        <div class="card source-hero">
+          <h2>Thiết lập dự án</h2>
+          <p>Config Source Registry, môi trường test và rule duyệt cho AI QA workflow.</p>
+        </div>
+
+        <div class="card" style="margin-top:16px">
+          <h2>Source Registry</h2>
+          <p class="muted">Khai báo nguồn AI được phép đọc khi phân tích User Story.</p>
+          <div class="tabs"><button class="tab active">Git</button><button class="tab">File upload</button><button class="tab">API/UI</button></div>
+          <div class="source-form">
+            <div class="field"><label>Loại source</label><select id="sourceTypeInput"><option>Git</option><option>File</option><option>Figma</option><option>Swagger</option><option>Database Schema</option><option>Business Docs</option></select></div>
+            <div class="field"><label>Tên source</label><input id="sourceNameInput" value="Frontend Repo" placeholder="VD: Frontend Repo" /></div>
+            <button class="btn" onclick="addSourceFromForm()">Thêm source</button>
+          </div>
+          <div class="field" style="margin-top:12px"><label>Git link hoặc file/path</label><input id="sourcePathInput" value="${state.sourceRegistry.gitLink}" placeholder="Git link, file name, Figma URL, Swagger URL..." /></div>
+        </div>
+
+        <div class="card" style="margin-top:16px">
+          <h2>Danh sách source</h2>
+          <div class="grid cols-2">
+            ${state.sources.map((s, index) => `<div class="source-card">
+              <div class="source-card-head">
+                <div class="source-card-title"><div class="source-icon">${sourceIcon(s.type)}</div><div><strong>${s.name}</strong><p>${s.type}</p></div></div>
+                ${badge(s.status || 'Active')}
+              </div>
+              <div class="source-path mono">${s.path}</div>
+              <div class="actions"><button class="btn small secondary" onclick="updateSource(${index})">Update</button><button class="btn small danger" onclick="removeSource(${index})">Xóa</button></div>
+            </div>`).join('')}
+          </div>
+        </div>
+
+        <div class="grid cols-2" style="margin-top:16px">
+          <div class="card">
+            <h2>Env test dự án</h2>
+            <div class="form-row">
+              <div class="field"><label>Base URL</label><input value="https://staging.example.local" /></div>
+              <div class="field"><label>Environment</label><select><option>Staging</option><option>QA</option><option>Dev</option></select></div>
+            </div>
+            <div class="form-row">
+              <div class="field"><label>Test account</label><input value="admin_user" /></div>
+              <div class="field"><label>Secret/token</label><input value="secret://qa/api-token" /></div>
+            </div>
+            <div class="field"><label>Feature flags/env vars</label><textarea>FEATURE_AI_QA=true&#10;PAYMENT_MOCK=true</textarea></div>
+            <div class="actions"><button class="btn secondary" onclick="showToast('Đã lưu env test mock')">Lưu env test</button><button class="btn secondary" onclick="showToast('Kết nối thành công mock')">Test connection</button></div>
+          </div>
+
+          <div class="card">
+            <h2>Luồng duyệt</h2>
+            <div class="list">
+              <div class="list-item"><strong>Spec nghiệp vụ/UI/API</strong><p>Chọn AI tự approve hoặc người dùng duyệt trước khi sinh test case.</p><select><option>Người dùng duyệt</option><option>AI tự approve</option></select></div>
+              <div class="list-item"><strong>Test case</strong><p>Chọn AI tự approve hoặc người dùng duyệt trước khi sinh script automation.</p><select><option>Người dùng duyệt</option><option>AI tự approve</option></select></div>
+              <div class="list-item"><strong>Test script</strong><p>Chọn AI tự approve hoặc người dùng duyệt trước khi chạy test.</p><select><option>Người dùng duyệt</option><option>AI tự approve</option></select></div>
+              <div class="list-item"><strong>Fix suggestion</strong><p>Chọn AI tự approve suggestion hoặc người dùng duyệt. AI không tự sửa source code người dùng.</p><select><option>Người dùng duyệt</option><option>AI tự approve</option></select></div>
+            </div>
+            <div class="actions"><button class="btn secondary" onclick="showToast('Đã lưu luồng duyệt mock')">Lưu luồng duyệt</button></div>
+          </div>
+        </div>
+      `;
+    }
+
+    function render() {
+      renderNav();
+      renderDashboard();
+      renderStories();
+      renderSourceRegistry();
+      updateAssistant();
+    }
+
+    function runAIQA(id = 'US-101') {
+      const story = state.stories.find(s => s.id === id) || state.stories[0];
+      story.status = 'Running';
+      addLog('Orchestrator Agent', story.id, 'Chạy AI QA', 'Bắt đầu end-to-end workflow', 89);
+      showToast(`Đang chạy AI QA cho ${story.id}`);
+      render();
+    }
+
+    function openStory(id) {
+      state.selectedStoryId = id;
+      state.activeStoryStep = 'story';
+      showToast(`Mở chi tiết ${id}`);
+      setPage('stories');
+    }
+
+    function createMockStory() {
+      const id = 'US-' + (105 + state.stories.length);
+      state.stories.push({ id, title: 'Cập nhật thông tin hồ sơ cá nhân', module: 'Profile', priority: 'Medium', status: 'Draft', readiness: 65, clarifications: 0, testCases: 0, lastRun: 'Chưa chạy' });
+      addLog('Story Reader Agent', id, 'Tạo User Story', 'Tạo story mock từ input người dùng', 80);
+      showToast('Đã tạo User Story mock');
+      render();
+    }
+
+    function createClarification() {
+      const id = 'CQ-' + String(state.clarifications.length + 1).padStart(2, '0');
+      state.clarifications.push({
+        id,
+        story: 'US-101',
+        question: 'Khi email đã tồn tại, hệ thống cần hiển thị thông báo gì?',
+        type: 'Single choice + Other',
+        impact: 'Không thể assert duplicate email đúng',
+        options: ['Email đã tồn tại', 'Tài khoản đã tồn tại', 'Email này đã được sử dụng', 'Khác'],
+        owner: 'PO/BA',
+        status: 'Open',
+        answer: ''
+      });
+      addLog('BA Agent', 'US-101', 'Tạo câu hỏi bổ sung', 'Thiếu validation rule cho duplicate email', 84);
+      showToast('Đã tạo clarification mock');
+      render();
+    }
+
+    function openRequirementSupplement() {
+      const modal = document.getElementById('requirementModal');
+      document.getElementById('requirementContentInput').value = '';
+      modal.showModal();
+    }
+
+    function closeRequirementSupplement() {
+      document.getElementById('requirementModal').close();
+    }
+
+    function saveRequirementSupplement() {
+      const story = state.stories.find(s => s.id === state.selectedStoryId) || state.stories[0];
+      const type = document.getElementById('requirementTypeInput').value;
+      const priority = document.getElementById('requirementPriorityInput').value;
+      const content = document.getElementById('requirementContentInput').value.trim();
+      if (!content) {
+        showToast('Cần nhập nội dung bổ sung');
+        return;
+      }
+      state.requirementSupplements.unshift({ story: story.id, type, priority, content, createdAt: new Date().toLocaleString('vi-VN') });
+      story.status = 'Ready for Test Design';
+      state.specsApproved = false;
+      addLog('BA Agent', story.id, 'Bổ sung yêu cầu', `${type} · ${priority}: ${content}`, 100);
+      closeRequirementSupplement();
+      showToast('Đã lưu yêu cầu bổ sung');
+      render();
+    }
+
+    function answerClarification(id) {
+      const item = state.clarifications.find(c => c.id === id) || state.clarifications[0];
+      const option = document.getElementById(`clarifyOption-${id}`)?.value;
+      const other = document.getElementById(`clarifyAnswer-${id}`)?.value;
+      item.answer = option === 'Khác' ? other : (option || other || 'Admin và Manager được tạo user. HR readonly.');
+      item.status = 'Answered';
+      addLog('BA Agent', item.story, 'Nhận clarification answer', `${item.id}: ${item.answer}`, 90);
+      showToast(`Đã lưu câu trả lời ${item.id}`);
+      render();
+    }
+
+    function skipClarification(id) {
+      const item = state.clarifications.find(c => c.id === id);
+      if (!item || item.required) return;
+      item.status = 'Skipped';
+      item.answer = 'Skipped';
+      showToast(`Đã bỏ qua ${id}`);
+      render();
+    }
+
+    function continueAnalysis() {
+      const story = state.stories.find(s => s.id === state.selectedStoryId) || state.stories[0];
+      const required = state.clarifications.filter(c => c.story === story.id && c.required);
+      const allAnswered = required.every(c => c.status === 'Answered');
+      if (!allAnswered) {
+        showToast('Cần trả lời hết câu bắt buộc trước');
+        return;
+      }
+      story.status = 'Ready for Test Design';
+      story.readiness = 96;
+      state.activeStoryStep = 'analysis';
+      addLog('BA Agent', story.id, 'Tiếp tục phân tích', 'AI đã dùng toàn bộ câu trả lời để hoàn tất kết quả phân tích', 88);
+      showToast('AI tiếp tục phân tích và đã có kết quả');
+      render();
+    }
+
+    function markReady() {
+      const story = state.stories.find(s => s.id === 'US-101');
+      story.status = 'Ready for Test Design';
+      story.readiness = 96;
+      addLog('BA Agent', 'US-101', 'Kiểm tra readiness', 'Story đủ điều kiện sinh test case', 93);
+      showToast('Story đã Ready for Test Design');
+      render();
+    }
+
+    function runDiscovery() {
+      state.sources.unshift({ type: 'Source Code', name: 'UserCreatePage.tsx', path: 'src/pages/admin/UserCreatePage.tsx', reason: 'Route và form field khớp UI spec', info: 'Có field name, email, role, status; submit gọi createUser()', confidence: 89, status: 'Accepted' });
+      addLog('Source Discovery Agent', 'US-101', 'Source discovery', 'Tìm thấy code, API và UI liên quan', 89);
+      showToast('Discovery hoàn tất');
+      render();
+    }
+
+    function addManualSource() {
+      state.sources.push({ type: 'Business Docs', name: 'User SOP', path: 'docs/user-sop.md', reason: 'Người dùng thêm thủ công', info: 'Role Admin/Manager có quyền tạo user', confidence: 100, status: 'Accepted' });
+      showToast('Đã thêm source thủ công');
+      render();
+    }
+
+    function sourceIcon(type) {
+      const icons = { Git: 'G', File: 'F', Figma: 'UI', Swagger: 'API', 'Database Schema': 'DB', 'Business Docs': 'BRD', 'Uploaded File': 'F' };
+      return icons[type] || 'S';
+    }
+
+    function addSourceFromForm() {
+      const type = document.getElementById('sourceTypeInput')?.value || 'Git';
+      const name = document.getElementById('sourceNameInput')?.value || 'New Source';
+      const path = document.getElementById('sourcePathInput')?.value || 'new-source';
+      state.sources.unshift({ type, name, path, status: 'Active' });
+      if (type === 'Git') state.sourceRegistry.gitLink = path;
+      if (type === 'File') state.sourceRegistry.uploadedFiles.push(name);
+      addLog('Source Registry', 'ALL', 'Thêm source', `Đã thêm ${name}`, 100);
+      showToast(`Đã thêm source ${name}`);
+      render();
+    }
+
+    function updateSource(index) {
+      state.sources[index].name = `${state.sources[index].name} (updated)`;
+      showToast(`Đã update ${state.sources[index].name}`);
+      render();
+    }
+
+    function saveGitSource() {
+      addSourceFromForm();
+    }
+
+    function saveSourceRegistry() {
+      saveGitSource();
+    }
+
+    function addMockUploadedFile() {
+      const inputName = document.getElementById('fileSourceName')?.value;
+      const fileName = inputName || `uploaded-source-${state.sourceRegistry.uploadedFiles.length + 1}.pdf`;
+      state.sourceRegistry.uploadedFiles.push(fileName);
+      state.sources.unshift({ type: 'File', name: fileName, path: `uploads/${fileName}`, status: 'Active' });
+      addLog('Source Registry', 'ALL', 'Upload file source', `Đã upload ${fileName}`, 100);
+      showToast(`Đã upload ${fileName}`);
+      render();
+    }
+
+    function acceptSource(index) {
+      state.sources[index].status = 'Accepted';
+      showToast(`Đã accept ${state.sources[index].name}`);
+      render();
+    }
+
+    function removeSource(index) {
+      const removed = state.sources.splice(index, 1)[0];
+      showToast(`Đã xóa source ${removed.name}`);
+      render();
+    }
+
+    function approveSpecs() {
+      state.specsApproved = true;
+      addLog('Review Agent', 'US-101', 'Duyệt UI/API Spec', 'BA/Dev đã duyệt spec', 95);
+      showToast('Đã duyệt UI/API Spec');
+      render();
+    }
+
+    function generateTestCases() {
+      const exists = state.testCases.some(t => t.id === 'TC-003');
+      if (!exists) {
+        state.testCases.push({ id: 'TC-003', title: 'HR không được tạo user mới', type: 'Permission', priority: 'High', steps: 'Đăng nhập HR; mở trang tạo user', expected: 'Không có quyền truy cập hoặc nút Lưu bị ẩn', status: 'Generated', approval: 'Pending' });
+      }
+      const story = state.stories.find(s => s.id === 'US-101');
+      story.testCases = state.testCases.length;
+      story.status = 'Test Case Generated';
+      addLog('Test Design Agent', 'US-101', 'Generate test cases', 'Sinh test case positive, negative, permission', 87);
+      showToast('Đã sinh test case');
+      render();
+    }
+
+    function addManualTestCase() {
+      const id = 'TC-' + String(state.testCases.length + 1).padStart(3, '0');
+      state.testCases.push({ id, title: 'Kiểm tra reset form sau khi hủy', type: 'UI', priority: 'Medium', steps: 'Nhập dữ liệu; bấm Hủy', expected: 'Quay về danh sách user', status: 'Generated', approval: 'Pending' });
+      showToast('Đã thêm test case thủ công');
+      render();
+    }
+
+    function approveTestCase(id) {
+      const item = state.testCases.find(t => t.id === id);
+      item.approval = 'Approved';
+      item.status = 'Approved';
+      addLog('Review Agent', 'US-101', 'Duyệt test case', `${id} đã được QA Lead duyệt`, 94);
+      showToast(`Đã duyệt ${id}`);
+      render();
+    }
+
+    function generateScript() {
+      const exists = state.scripts.some(s => s.id === 'TS-002');
+      if (!exists) state.scripts.push({ id: 'TS-002', testCase: 'TC-002', framework: 'Playwright', path: 'tests/e2e/user-validation.spec.ts', confidence: 83, approval: 'Pending', status: 'Generated' });
+      addLog('Script Generator Agent', 'US-101', 'Generate test script', 'Sinh Playwright script từ test case đã duyệt', 84);
+      showToast('Đã sinh test script');
+      render();
+    }
+
+    function approveScript(id) {
+      const item = state.scripts.find(s => s.id === id);
+      item.approval = 'Approved';
+      item.status = 'Approved';
+      addLog('Review Agent', 'US-101', 'Duyệt test script', `${id} đã được QA Automation duyệt`, 91);
+      showToast(`Đã duyệt ${id}`);
+      render();
+    }
+
+    function runTests() {
+      state.runs = [
+        { id: 'RUN-101', testCase: 'TC-001', status: 'Passed', duration: '7.8s', error: '', debug: 'Không cần' },
+        { id: 'RUN-102', testCase: 'TC-002', status: 'Failed', duration: '6.1s', error: 'Không thấy validation message', debug: 'Chưa phân tích' },
+        { id: 'RUN-103', testCase: 'TC-003', status: 'Passed', duration: '5.4s', error: '', debug: 'Không cần' }
+      ];
+      const story = state.stories.find(s => s.id === 'US-101');
+      story.status = 'Failed';
+      story.lastRun = 'Failed';
+      addLog('Test Runner Agent', 'US-101', 'Run test', '2 passed, 1 failed, đã thu screenshot/trace/log', 86);
+      showToast('Test run hoàn tất: 2 passed, 1 failed');
+      render();
+    }
+
+    function rerunFailed() {
+      state.runs.filter(r => r.status === 'Failed').forEach(r => {
+        r.duration = '5.9s';
+        r.debug = 'Đã rerun, vẫn fail';
+      });
+      addLog('Test Runner Agent', 'US-101', 'Rerun failed', 'Failed test vẫn fail sau rerun', 82);
+      showToast('Đã chạy lại failed tests');
+      render();
+    }
+
+    function scriptPathForRun(testCase) {
+      const script = state.scripts.find(s => s.testCase === testCase);
+      return script?.path || 'tests/e2e/generated.spec.ts';
+    }
+
+    function triageFailedRuns(options = {}) {
+      state.runs.filter(r => r.status === 'Failed').forEach(r => {
+        if (r.classification && r.suggestion) return;
+        if (r.error?.toLowerCase().includes('env')) {
+          r.classification = 'Environment missing';
+          r.confidence = 88;
+          r.debug = 'Thiếu cấu hình môi trường hoặc test data';
+          r.suggestion = 'Bổ sung env/test data rồi rerun script.';
+          return;
+        }
+        r.classification = 'Product bug';
+        r.confidence = 88;
+        r.debug = 'Code sản phẩm không khớp expected behavior';
+        r.suggestion = 'Dev kiểm tra source code: mapping error code email_invalid và UI validation message.';
+      });
+      if (options.silent) return;
+      addLog('Debug Agent', 'US-101', 'AI suggest failed scripts', 'Đã đánh giá ngầm script fail và gắn suggest cho user', 92);
+      showToast('AI đã cập nhật suggest cho script lỗi');
+      render();
+    }
+
+    function aiDebug(testCase) {
+      const run = state.runs.find(r => r.testCase === testCase);
+      if (!run) return;
+      if (!run.classification) {
+        run.classification = 'Product bug';
+        run.confidence = 88;
+      }
+      run.debug = run.classification === 'Environment missing' ? 'Thiếu cấu hình môi trường hoặc test data' : 'Product bug: API trả lỗi nhưng UI không hiển thị validation message';
+      if (!state.fixes.some(f => f.target === testCase && f.type === run.classification)) {
+        state.fixes.unshift({ type: run.classification, target: testCase, suggestion: run.classification === 'Environment missing' ? 'Bổ sung env/test data rồi rerun' : 'UI cần map error code email_invalid sang message tiếng Việt', risk: 'Medium', confidence: run.confidence, status: 'Need User Review' });
+      }
+      addLog('Debug Agent', 'US-101', 'Debug failed test', run.debug, run.confidence);
+      showToast(`AI Debug hoàn tất: ${run.classification}`);
+      render();
+    }
+
+    function logBug(testCase) {
+      const exists = state.bugs.some(b => b.testCase === testCase);
+      if (!exists) {
+        state.bugs.unshift({ id: 'BUG-' + String(state.bugs.length + 1).padStart(3, '0'), testCase, title: '[User Management] Không hiển thị lỗi email sai định dạng', severity: 'Major', priority: 'High', status: 'Open', owner: 'Frontend Dev' });
+      }
+      addLog('Bug Reporter Agent', 'US-101', 'Log bug', `Đã log bug cho ${testCase}`, 90);
+      showToast('Đã log bug mock');
+      render();
+    }
+
+    function createFixSuggestion() {
+      state.fixes.unshift({ type: 'Product bug', target: 'TC-002', suggestion: 'Dev kiểm tra UI mapping cho error code email_invalid và hiển thị message tiếng Việt', risk: 'Medium', confidence: 88, status: 'Need User Review' });
+      addLog('Fix Suggestion Agent', 'US-101', 'Suggest product/env fix', 'Chỉ đưa lỗi code hoặc env ra người dùng review', 88);
+      showToast('Đã tạo product/env suggestion');
+      render();
+    }
+
+    function applyUserApprovedFix(target) {
+      const fix = state.fixes.find(f => f.target === target && f.type !== 'Script bug');
+      if (fix) fix.status = 'Acknowledged';
+      showToast('Đã ghi nhận suggestion cho người dùng');
+      render();
+    }
+
+    function applySelfHeal(target) {
+      const fix = state.fixes.find(f => f.target === target) || state.fixes[0];
+      if (fix) fix.status = 'Applied';
+      state.runs.filter(r => r.testCase === target).forEach(r => {
+        r.status = 'Passed';
+        r.error = '';
+        r.debug = 'Script đã self-heal và rerun pass';
+      });
+      const story = state.stories.find(s => s.id === 'US-101');
+      if (state.runs.every(r => r.status === 'Passed')) {
+        story.status = 'Passed';
+        story.lastRun = 'Passed';
+      }
+      addLog('Self-healing Agent', 'US-101', 'Self-heal script', `${target} đã sửa script và rerun pass`, 92);
+      showToast('Self-heal hoàn tất, test đã pass');
+      render();
+    }
+
+    function exportReport() {
+      addLog('Report Agent', 'ALL', 'Export report', 'Xuất báo cáo mock thành công', 100);
+      showToast('Đã export báo cáo mock');
+      render();
+    }
+
+    render();
+  </script>
+</body>
+</html>
